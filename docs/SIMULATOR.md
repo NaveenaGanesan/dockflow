@@ -3,8 +3,9 @@
 Step 2 provides persisted source state and three HTTP API boundaries in one local
 FastAPI process. All integrations are synthetic. They share one PostgreSQL database
 for local setup; this does not reproduce independent enterprise systems or their
-failure modes. Approval, release mutations, workflow persistence, and fault
-injection will be added in subsequent increments.
+failure modes. Step 3 adds the [approved release workflow](WORKFLOW.md), including
+persisted cases, approvals, action receipts, and independent verification. Automated
+recovery and fault injection remain planned.
 
 ## Start locally
 
@@ -70,7 +71,8 @@ client configured with a base URL, authorization header, and explicit timeout.
 The CLI sets a five-second timeout. Source errors and timeouts propagate, so
 partial investigation cannot silently become an eligibility result.
 
-No mutation routes are exposed. Database errors return a generic 503; invalid
+The approved source mutation is documented in the workflow guide. Database errors
+return a generic 503; invalid
 source data returns a generic 502. Error bodies do not expose SQL or connection
 details. Missing inventory produces an empty list, while a missing selected
 pickup is 404. The eligibility evaluator escalates insufficient inventory
@@ -96,11 +98,11 @@ Persisted `updated_at` remains the last mutation time; observing unchanged recor
 does not change their versions or timestamps.
 
 Separate HTTP calls do not constitute an atomic snapshot across services. Source
-versions are retained for later revalidation. Approval and execution will need
-version checks, hold-collection concurrency protection, and atomic mutations;
-they are not enforced by these read-only endpoints. Any administrative SQL edits
-must increment affected record versions. SQL edits are for simulator development,
-not an approved action interface.
+versions are retained for execution-time revalidation. The workflow's mutation
+boundary enforces version checks, hold-collection concurrency protection, and an
+atomic approved release. Migration 002 adds automatic version triggers, including
+an aggregate order revision for related source changes. SQL edits are for
+simulator development, not an approved action interface.
 
 Migrations are bundled SQL files applied transactionally under an advisory lock.
 Their checksums are stored; modified applied migrations and unknown future

@@ -6,6 +6,7 @@ import httpx
 
 from dockflow.domain import CarrierPickup, OperationalSnapshot, Order
 from dockflow.source_models import InventoryResponse, WarehouseResponse
+from dockflow.workflow_models import ActionReceipt, ReleaseRequest
 
 
 class SourceClient:
@@ -29,6 +30,11 @@ class SourceClient:
 
     def get_pickup_schedule(self, order_id: str) -> CarrierPickup:
         return self._get(f"/carrier/orders/{quote(order_id, safe='')}/pickup", CarrierPickup)
+
+    def release_order(self, order_id: str, request: ReleaseRequest) -> ActionReceipt:
+        response = self.http.post(f"/wms/orders/{quote(order_id, safe='')}/release", json=request.model_dump(mode="json"))
+        response.raise_for_status()
+        return ActionReceipt.model_validate(response.json())
 
     def get_snapshot(self, order_id: str) -> OperationalSnapshot:
         order = self.get_order(order_id)

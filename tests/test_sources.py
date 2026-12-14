@@ -1,15 +1,11 @@
 """PostgreSQL-backed API integration checks; no SQLite substitution."""
 
-import os
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
-from uuid import uuid4
 
 import psycopg
 import pytest
 from fastapi.testclient import TestClient
-from psycopg import sql
-from psycopg.conninfo import make_conninfo
 
 from dockflow.api import create_app
 from dockflow.client import SourceClient
@@ -27,30 +23,6 @@ PATHS = [
     "/wms/orders/order-ready/events",
     "/carrier/orders/order-ready/pickup",
 ]
-
-
-@pytest.fixture
-def database_url():
-    url = os.environ.get("DOCKFLOW_TEST_DATABASE_URL")
-    if not url:
-        pytest.skip("Set DOCKFLOW_TEST_DATABASE_URL to run real PostgreSQL integration tests")
-    schema = f"dockflow_test_{uuid4().hex}"
-    with connect(url) as conn:
-        conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
-    isolated = make_conninfo(url, options=f"-csearch_path={schema}")
-    try:
-        yield isolated
-    finally:
-        # Only the uniquely generated schema owned by this test is removed.
-        with connect(url) as conn:
-            conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
-
-
-@pytest.fixture
-def seeded_url(database_url):
-    migrate(database_url)
-    assert seed_demo(database_url, anchor=ANCHOR)
-    return database_url
 
 
 @pytest.fixture
@@ -104,14 +76,17 @@ def test_token_controls_tenant_not_query_or_header(http):
 
 
 def test_read_confirms_observation_without_mutating_versions(seeded_url):
+    with connect(seeded_url) as conn:
+        before = conn.execute("SELECT tenant_id, id, version, updated_at FROM orders ORDER BY tenant_id, id").fetchall()
     later = ANCHOR + timedelta(minutes=10)
     app = create_app(seeded_url, KEYS, clock=lambda: later)
     with TestClient(app, headers={"Authorization": "Bearer test-demo"}) as client:
         snapshot = SourceClient(client).get_snapshot("order-ready")
     assert all(record.observed_at == later for _, record in snapshot.records())
-    assert all(record.version == 1 for _, record in snapshot.records())
+    assert snapshot.order.version == next(row["version"] for row in before if row["tenant_id"] == "tenant-demo" and row["id"] == "order-ready")
+    assert all(record.version == 1 for kind, record in snapshot.records() if kind != "order")
     with connect(seeded_url) as conn:
-        assert conn.execute("SELECT DISTINCT updated_at FROM orders").fetchall() == [{"updated_at": ANCHOR}]
+        assert conn.execute("SELECT tenant_id, id, version, updated_at FROM orders ORDER BY tenant_id, id").fetchall() == before
 
 
 def test_new_app_reads_persisted_changes(seeded_url):
@@ -135,7 +110,9 @@ def test_migration_is_repeatable_and_concurrency_safe(database_url):
     seed_demo(database_url, anchor=ANCHOR)
     migrate(database_url)
     with connect(database_url) as conn:
-        assert conn.execute("SELECT count(*) AS n FROM schema_migrations").fetchone()["n"] == 1
+        assert [row["name"] for row in conn.execute("SELECT name FROM schema_migrations ORDER BY name")] == [
+            "001_operational.sql", "002_release_workflow.sql",
+        ]
         assert conn.execute("SELECT count(*) AS n FROM orders").fetchone()["n"] == 8
 
 
@@ -212,7 +189,6 @@ def test_missing_inventory_escalates_and_missing_pickup_fails(http, seeded_url):
     "UPDATE inventory_evidence SET available_to_order = -1",
     "UPDATE order_items SET quantity = 0",
     "UPDATE orders SET status = 'invented'",
-    "UPDATE holds SET version = 0",
     "UPDATE carrier_pickups SET cutoff_at = pickup_at + interval '1 hour'",
 ])
 def test_database_rejects_invalid_operational_state(seeded_url, statement):

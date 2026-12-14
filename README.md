@@ -6,9 +6,9 @@ An AI agent that investigates and resolves warehouse shipping exceptions.
 - [Project brief and implementation plan](docs/PROJECT.md)
 - [Conversation record](docs/CONVERSATION.md) — user requests and condensed assistant responses
 
-Status: steps 1–2 implemented — typed release eligibility, PostgreSQL source
-persistence, seeded cases, and simulated order/warehouse/carrier HTTP APIs.
-Approval, release execution, recovery, the agent, and operator UI remain planned.
+Status: steps 1–3 implemented — typed release eligibility, PostgreSQL source
+persistence, simulated APIs, and the approved release/verification workflow.
+Automated recovery, the agent, and operator UI remain planned.
 
 ## Local setup
 
@@ -36,10 +36,15 @@ release proposal or structured escalation reasons. It does not approve or execut
 an action. The caller supplies an explicit timezone-aware clock, making decisions
 repeatable.
 
+The [operator workflow](docs/WORKFLOW.md) persists cases and approvals, executes
+an approved release through the simulated WMS, and verifies the result through
+fresh source reads. CLI commands expose each step for review.
+
 - [Release rules and simulation assumptions](docs/RELEASE_RULES.md)
 - [PostgreSQL, simulated APIs, and integration testing](docs/SIMULATOR.md)
+- [Approve, release, and independently verify](docs/WORKFLOW.md)
 - Implementation: `src/dockflow/domain.py` and `src/dockflow/eligibility.py`
 - Ten authored cases: `tests/test_scenarios.py`
 - Additional validation and boundary checks: `tests/test_eligibility.py`
 
-Next: the approved release workflow without an LLM.
+Next: automated recovery, timeout fault injection, and persistent retry checkpoints.

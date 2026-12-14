@@ -1,8 +1,17 @@
+import os
 from copy import deepcopy
+from datetime import datetime, timezone
+from uuid import uuid4
 
 import pytest
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 
+from dockflow.database import connect, migrate
 from dockflow.domain import OperationalSnapshot
+from dockflow.seed import seed_demo
+
+ANCHOR = datetime(2026, 12, 13, 17, tzinfo=timezone.utc)
 
 
 @pytest.fixture
@@ -46,3 +55,27 @@ def make_snapshot(snapshot_data):
             change(data)
         return OperationalSnapshot.model_validate(data)
     return build
+
+
+@pytest.fixture
+def database_url():
+    url = os.environ.get("DOCKFLOW_TEST_DATABASE_URL")
+    if not url:
+        pytest.skip("Set DOCKFLOW_TEST_DATABASE_URL to run real PostgreSQL integration tests")
+    schema = f"dockflow_test_{uuid4().hex}"
+    with connect(url) as conn:
+        conn.execute(sql.SQL("CREATE SCHEMA {}").format(sql.Identifier(schema)))
+    isolated = make_conninfo(url, options=f"-csearch_path={schema}")
+    try:
+        yield isolated
+    finally:
+        # Only the uniquely generated schema owned by this test is removed.
+        with connect(url) as conn:
+            conn.execute(sql.SQL("DROP SCHEMA {} CASCADE").format(sql.Identifier(schema)))
+
+
+@pytest.fixture
+def seeded_url(database_url):
+    migrate(database_url)
+    assert seed_demo(database_url, anchor=ANCHOR)
+    return database_url

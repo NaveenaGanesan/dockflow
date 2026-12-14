@@ -8,16 +8,16 @@ initial simulation assumptions awaiting logistics-operator feedback.
 An `OperationalSnapshot` contains one order, a complete list of its holds,
 order-specific inventory evidence, and the carrier pickup selected for that order.
 Adapters must fetch complete source results, including pagination; an incomplete
-hold list cannot establish eligibility. Source reads and adapter completeness
-checks will be implemented with the simulated APIs.
+hold list cannot establish eligibility. The simulated APIs return complete lists
+and are tested with longer hold/event histories.
 
 All records carry a tenant, source, stable identifier, version, and observation
 timestamp. Related records must match the order's tenant, facility where present,
 and order ID. Repeated `(record kind, source, ID)` identities require reconciliation;
 versions do not make duplicate identities independent evidence. Mixed scope or
 duplicate identities stop evaluation before business conclusions are derived.
-This consistency check does not authenticate a tenant: future API handlers must
-derive tenant identity from trusted request context and enforce authorization.
+This consistency check does not authenticate a tenant: API handlers derive tenant
+identity from trusted token mappings and enforce authorization separately.
 
 Observation time means when source state was confirmed, not when an entity was
 created. Every supplied record must be no more than five minutes old by default;
@@ -62,14 +62,14 @@ An escalated result has structured reason codes, explanations, and source record
 references. Multiple independently failing rules may produce multiple reasons.
 Missing evidence cites the order whose requirements could not be established.
 Malformed inputs raise validation errors rather than producing an operational
-decision; a future API layer will translate these into failed investigation reads.
+decision; the API layer translates malformed source records into failed reads.
 
-Eligibility does not grant approval or demonstrate a completed release. The future
-execution boundary must authorize the tenant/operator, validate exact approval
-parameters and expiry, refresh evidence and compare versions, enforce idempotency,
-and verify resulting source state. Hold-list additions and deletions also require
-collection-level concurrency protection; individual record versions alone cannot
-detect a newly added hold.
+Eligibility does not grant approval or demonstrate a completed release. The
+[workflow](WORKFLOW.md) separately authorizes the operator, validates exact approval
+parameters and expiry, refreshes evidence and compares versions, enforces
+idempotency, and verifies resulting source state. Its aggregate order revision and
+parent-order locking protect hold-list additions and deletions; individual hold
+versions alone cannot detect a newly added hold.
 
 ## Authored scenarios
 
@@ -95,6 +95,7 @@ missing evidence, malformed records, repeated SKU lines, freshness configuration
 and time boundaries. They establish eligibility behavior only; they do not measure
 agent performance or prove production readiness.
 
-Approval rejection/expiry, changed source state, duplicate delivery, timeout
-reconciliation, restart recovery, and adversarial tool content remain later
-workflow and evaluation milestones from the project brief.
+The workflow tests additionally cover approval rejection/expiry, changed source
+state, app-instance restart, and concurrent/repeated release. Automated timeout
+reconciliation, failure replay, and adversarial agent content remain later
+milestones from the project brief.

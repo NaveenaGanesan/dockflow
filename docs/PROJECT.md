@@ -38,7 +38,8 @@ The agent must distinguish a proposed action, an attempted action, and a verifie
 
 ## Architecture proposal
 
-These are implementation proposals, not installed dependencies or completed features.
+The source APIs and deterministic workflow foundation are implemented; the agent,
+recovery harness, and operator UI remain proposed components.
 
 - Python service for the agent and typed operational tools.
 - PostgreSQL for operational records, cases, approvals, workflow checkpoints, and action logs.
@@ -142,11 +143,12 @@ Metrics: verified resolution rate, incorrect or unauthorized action rate, duplic
 - Name: **Dockflow**.
 - GitHub: https://github.com/NaveenaGanesan/dockflow (private at creation).
 - Local directory: `/Users/naveenaganesan/Projects/dockflow`.
-- Steps 1–2 are implemented: typed domain models, deterministic release eligibility,
+- Steps 1–3 are implemented: typed domain models, deterministic release eligibility,
   ten synthetic scenarios, PostgreSQL source persistence, and tenant-scoped
-  simulated order/warehouse/carrier HTTP APIs. See
+  simulated order/warehouse/carrier HTTP APIs, and the approved release workflow
+  with independent verification. See [workflow details](WORKFLOW.md) and
   [release rules](RELEASE_RULES.md) for the executable contract and assumptions.
-  Approval/workflow persistence, execution, recovery, and the agent remain planned.
+  Automated recovery, fault injection, and the agent remain planned.
 - Repository creation, cloning, and local documentation were requested. Publishing these documents, changing visibility, or deploying the application has not been requested.
 
 ## Research references
