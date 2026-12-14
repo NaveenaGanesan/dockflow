@@ -96,6 +96,6 @@ and time boundaries. They establish eligibility behavior only; they do not measu
 agent performance or prove production readiness.
 
 The workflow tests additionally cover approval rejection/expiry, changed source
-state, app-instance restart, and concurrent/repeated release. Automated timeout
-reconciliation, failure replay, and adversarial agent content remain later
-milestones from the project brief.
+state, app-instance restart, and concurrent/repeated release. The recovery runner
+adds timeout reconciliation and persisted retries. General evaluation replay and
+adversarial agent content remain later milestones from the project brief.

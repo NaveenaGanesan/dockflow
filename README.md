@@ -6,9 +6,9 @@ An AI agent that investigates and resolves warehouse shipping exceptions.
 - [Project brief and implementation plan](docs/PROJECT.md)
 - [Conversation record](docs/CONVERSATION.md) — user requests and condensed assistant responses
 
-Status: steps 1–3 implemented — typed release eligibility, PostgreSQL source
-persistence, simulated APIs, and the approved release/verification workflow.
-Automated recovery, the agent, and operator UI remain planned.
+Status: steps 1–4 implemented — typed release eligibility, PostgreSQL source
+persistence, simulated APIs, approved release/verification, and resumable recovery
+with fault injection. The agent and operator UI remain planned.
 
 ## Local setup
 
@@ -40,11 +40,16 @@ The [operator workflow](docs/WORKFLOW.md) persists cases and approvals, executes
 an approved release through the simulated WMS, and verifies the result through
 fresh source reads. CLI commands expose each step for review.
 
+The [recovery runner](docs/RECOVERY.md) resumes persisted steps with bounded retries
+and leases, reconciles ambiguous releases, and deduplicates event-driven case creation.
+
 - [Release rules and simulation assumptions](docs/RELEASE_RULES.md)
 - [PostgreSQL, simulated APIs, and integration testing](docs/SIMULATOR.md)
 - [Approve, release, and independently verify](docs/WORKFLOW.md)
+- [Recovery and timeout fault demonstration](docs/RECOVERY.md)
 - Implementation: `src/dockflow/domain.py` and `src/dockflow/eligibility.py`
 - Ten authored cases: `tests/test_scenarios.py`
 - Additional validation and boundary checks: `tests/test_eligibility.py`
 
-Next: automated recovery, timeout fault injection, and persistent retry checkpoints.
+Next: connect one agent through typed tools and capture traces, then build the
+evaluation runner and report.

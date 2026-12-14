@@ -4,7 +4,7 @@ from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
-from dockflow.cases import WorkflowError, invalidate, lock_case, proposal_hash, record_event, snapshot_fingerprint
+from dockflow.cases import WorkflowError, advance_checkpoint, invalidate, lock_case, proposal_hash, record_event, snapshot_fingerprint
 from dockflow.database import connect
 from dockflow.domain import Eligible, OperationalSnapshot, ReleaseProposal
 from dockflow.eligibility import evaluate_release
@@ -39,8 +39,10 @@ class ReleaseService:
                                     (tenant, request.idempotency_key)).fetchone()
             if existing:
                 return ActionReceipt.model_validate(existing["receipt"])
-            if case["status"] != "awaiting_approval" or approval["status"] != "approved":
+            if case["status"] not in ("awaiting_approval", "executing") or approval["status"] != "approved":
                 raise WorkflowError("approved_proposal_required")
+            if request.lease_token:
+                self.check_lease(conn, tenant, case["id"], request.lease_token)
             # All source child writes also acquire this parent lock via triggers.
             locked_order = conn.execute("SELECT version FROM orders WHERE tenant_id = %s AND id = %s FOR UPDATE", (tenant, order_id)).fetchone()
             now = self.clock()
@@ -78,6 +80,8 @@ class ReleaseService:
                     invalidate(conn, principal, case["id"], now, "approved_state_changed")
                     error = WorkflowError("approved_state_changed")
                 else:
+                    if request.lease_token:
+                        self.check_lease(conn, tenant, case["id"], request.lease_token)
                     hold = next(hold for hold in current.holds if hold.active)
                     changed = conn.execute("""
                         UPDATE holds SET active = false
@@ -109,8 +113,23 @@ class ReleaseService:
                     conn.execute("UPDATE approvals SET status = 'consumed' WHERE tenant_id = %s AND id = %s", (tenant, approval["id"]))
                     conn.execute("UPDATE cases SET status = 'verifying', updated_at = %s WHERE tenant_id = %s AND id = %s", (now, tenant, case["id"]))
                     record_event(conn, principal, case["id"], "mutation_succeeded", now, {"action_id": action_id})
+                    advance_checkpoint(conn, tenant, case["id"], "verify", "ready", now)
         # Invalidation is committed before reporting failure to the caller.
         if error:
             raise error
         assert receipt is not None
         return receipt
+
+    def check_lease(self, conn, tenant, case_id, token):
+        row = conn.execute("SELECT * FROM workflow_checkpoints WHERE tenant_id = %s AND case_id = %s FOR UPDATE", (tenant, case_id)).fetchone()
+        if (row["stage"] != "execute" or row["status"] != "running" or row["lease_token"] != token
+                or self.clock() >= row["lease_expires_at"]):
+            raise WorkflowError("workflow_lease_lost")
+
+    def receipt(self, principal, order_id, case_id):
+        if principal.role != "operator":
+            raise WorkflowError("operator_permission_required", 403)
+        with connect(self.database_url) as conn:
+            row = conn.execute("SELECT receipt FROM action_logs WHERE tenant_id = %s AND order_id = %s AND case_id = %s",
+                               (principal.tenant_id, order_id, case_id)).fetchone()
+        return ActionReceipt.model_validate(row["receipt"]) if row else None

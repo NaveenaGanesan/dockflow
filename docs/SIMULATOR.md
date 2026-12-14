@@ -4,8 +4,8 @@ Step 2 provides persisted source state and three HTTP API boundaries in one loca
 FastAPI process. All integrations are synthetic. They share one PostgreSQL database
 for local setup; this does not reproduce independent enterprise systems or their
 failure modes. Step 3 adds the [approved release workflow](WORKFLOW.md), including
-persisted cases, approvals, action receipts, and independent verification. Automated
-recovery and fault injection remain planned.
+persisted cases, approvals, action receipts, and independent verification. Step 4
+adds [resumable recovery and opt-in fault injection](RECOVERY.md).
 
 ## Start locally
 
@@ -68,8 +68,9 @@ identity system. Use HTTPS and managed identity for any future remote deployment
 Interactive API documentation is at `/oms/docs`, `/wms/docs`, and `/carrier/docs`.
 The typed adapter is `dockflow.client.SourceClient`. Its caller owns an HTTP
 client configured with a base URL, authorization header, and explicit timeout.
-The CLI sets a five-second timeout. Source errors and timeouts propagate, so
-partial investigation cannot silently become an eligibility result.
+The workflow source client uses a two-second timeout and the CLI a 30-second outer
+timeout. Source errors and timeouts cannot silently become eligibility results;
+the recovery runner persists retryable failures as checkpoints.
 
 The approved source mutation is documented in the workflow guide. Database errors
 return a generic 503; invalid

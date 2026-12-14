@@ -36,6 +36,13 @@ class SourceClient:
         response.raise_for_status()
         return ActionReceipt.model_validate(response.json())
 
+    def get_release_receipt(self, order_id: str, case_id: str) -> ActionReceipt | None:
+        response = self.http.get(f"/wms/orders/{quote(order_id, safe='')}/releases/{quote(case_id, safe='')}")
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        return ActionReceipt.model_validate(response.json())
+
     def get_snapshot(self, order_id: str) -> OperationalSnapshot:
         order = self.get_order(order_id)
         inventory = self.get_inventory(order_id)

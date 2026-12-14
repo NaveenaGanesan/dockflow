@@ -112,6 +112,7 @@ def test_migration_is_repeatable_and_concurrency_safe(database_url):
     with connect(database_url) as conn:
         assert [row["name"] for row in conn.execute("SELECT name FROM schema_migrations ORDER BY name")] == [
             "001_operational.sql", "002_release_workflow.sql",
+            "003_recovery.sql",
         ]
         assert conn.execute("SELECT count(*) AS n FROM orders").fetchone()["n"] == 8
 

@@ -57,6 +57,15 @@ def invalidate(conn, principal: Principal, case_id: str, now: datetime, code: st
     conn.execute("UPDATE approvals SET status = %s WHERE tenant_id = %s AND case_id = %s",
                  (approval_status, principal.tenant_id, case_id))
     record_event(conn, principal, case_id, "approval_invalidated", now, {"reason": code})
+    advance_checkpoint(conn, principal.tenant_id, case_id, "done", "failed", now, code)
+
+
+def advance_checkpoint(conn, tenant_id, case_id, stage, status, now, error=None):
+    conn.execute("""
+        UPDATE workflow_checkpoints SET stage = %s, status = %s, attempts = 0,
+            next_attempt_at = NULL, lease_token = NULL, lease_expires_at = NULL,
+            last_error = %s, updated_at = %s WHERE tenant_id = %s AND case_id = %s
+    """, (stage, status, error, now, tenant_id, case_id))
 
 
 def read_case(conn, tenant_id: str, case_id: str) -> CaseView:
@@ -73,4 +82,9 @@ def read_case(conn, tenant_id: str, case_id: str) -> CaseView:
         SELECT sequence, actor_id, kind, occurred_at, detail FROM case_events
         WHERE tenant_id = %s AND case_id = %s ORDER BY sequence
     """, (tenant_id, case_id)).fetchall()
-    return CaseView.model_validate({**case, "approval": approval, "action": action["receipt"] if action else None, "events": events})
+    checkpoint = conn.execute("""
+        SELECT stage, status, attempts, max_attempts, next_attempt_at, lease_expires_at, last_error, updated_at
+        FROM workflow_checkpoints WHERE tenant_id = %s AND case_id = %s
+    """, (tenant_id, case_id)).fetchone()
+    return CaseView.model_validate({**case, "approval": approval, "action": action["receipt"] if action else None,
+                                    "events": events, "checkpoint": checkpoint})

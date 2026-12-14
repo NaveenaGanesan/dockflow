@@ -38,8 +38,8 @@ The agent must distinguish a proposed action, an attempted action, and a verifie
 
 ## Architecture proposal
 
-The source APIs and deterministic workflow foundation are implemented; the agent,
-recovery harness, and operator UI remain proposed components.
+The source APIs, deterministic workflow, and recovery/fault-injection foundation
+are implemented; the agent, evaluation runner, and operator UI remain proposed.
 
 - Python service for the agent and typed operational tools.
 - PostgreSQL for operational records, cases, approvals, workflow checkpoints, and action logs.
@@ -143,13 +143,16 @@ Metrics: verified resolution rate, incorrect or unauthorized action rate, duplic
 - Name: **Dockflow**.
 - GitHub: https://github.com/NaveenaGanesan/dockflow (private at creation).
 - Local directory: `/Users/naveenaganesan/Projects/dockflow`.
-- Steps 1–3 are implemented: typed domain models, deterministic release eligibility,
+- Steps 1–4 are implemented: typed domain models, deterministic release eligibility,
   ten synthetic scenarios, PostgreSQL source persistence, and tenant-scoped
   simulated order/warehouse/carrier HTTP APIs, and the approved release workflow
-  with independent verification. See [workflow details](WORKFLOW.md) and
+  with independent verification, durable recovery checkpoints, bounded retries,
+  and opt-in simulator faults. See [recovery details](RECOVERY.md),
+  [workflow details](WORKFLOW.md), and
   [release rules](RELEASE_RULES.md) for the executable contract and assumptions.
-  Automated recovery, fault injection, and the agent remain planned.
-- Repository creation, cloning, and local documentation were requested. Publishing these documents, changing visibility, or deploying the application has not been requested.
+  The agent, general evaluation runner, and operator UI remain planned.
+- Tested steps 1–3 were pushed to GitHub at the user's request. Subsequent increments
+  are tested and committed locally. Visibility changes and deployment have not been requested.
 
 ## Research references
 

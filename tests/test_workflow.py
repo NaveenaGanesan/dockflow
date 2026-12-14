@@ -27,8 +27,9 @@ OPERATORS = {
 }
 
 
-def make_app(url, clock):
-    app = create_app(url, {"source-only": "tenant-demo"}, operator_keys=OPERATORS, clock=lambda: clock["now"])
+def make_app(url, clock, *, enable_faults=False):
+    app = create_app(url, {"source-only": "tenant-demo"}, operator_keys=OPERATORS, clock=lambda: clock["now"],
+                     enable_faults=enable_faults, fault_delay_seconds=0)
 
     def sources(request: Request):
         # Real HTTP serialization/auth/routes via ASGI, without a network server.
@@ -296,7 +297,7 @@ def test_order_lock_prevents_phantom_hold_insertion(seeded_url):
                 executor.submit(insert_hold).result(timeout=3)
 
 
-def test_mid_mutation_error_rolls_back_all_side_effects(http, seeded_url):
+def test_mid_mutation_error_rolls_back_all_side_effects(http, seeded_url, clock):
     case = approved_case(http)
     with connect(seeded_url) as conn:
         conn.execute("""
@@ -306,14 +307,17 @@ def test_mid_mutation_error_rolls_back_all_side_effects(http, seeded_url):
             CREATE TRIGGER injected_failure BEFORE INSERT ON action_logs
             FOR EACH ROW EXECUTE FUNCTION reject_action_log();
         """)
-    assert http.post(f"/cases/{case['id']}/execute").status_code == 503
+    response = http.post(f"/cases/{case['id']}/execute")
+    assert response.status_code == 200
+    assert response.json()["checkpoint"]["status"] == "retry_wait"
     assert_not_released(seeded_url)
     view = http.get(f"/cases/{case['id']}").json()
-    assert view["status"] == "awaiting_approval" and view["approval"]["status"] == "approved"
-    assert [event["kind"] for event in view["events"]] == ["investigated", "approval_approved", "execution_requested"]
+    assert view["status"] == "executing" and view["approval"]["status"] == "approved"
+    assert [event["kind"] for event in view["events"]] == ["investigated", "approval_approved", "execution_requested", "retry_scheduled"]
     with connect(seeded_url) as conn:
         assert conn.execute("SELECT count(*) AS n FROM warehouse_events WHERE event_type = 'hold_released'").fetchone()["n"] == 0
         conn.execute("DROP TRIGGER injected_failure ON action_logs")
+    clock["now"] += timedelta(seconds=1)
     assert http.post(f"/cases/{case['id']}/execute").json()["status"] == "verifying"
 
 
@@ -340,7 +344,9 @@ def test_failed_verification_read_cannot_resolve_case(http, app):
         with httpx.Client(transport=httpx.MockTransport(fail), base_url="http://source") as client:
             yield SourceClient(client)
     app.dependency_overrides[get_source_client] = unavailable
-    assert http.post(f"/cases/{case['id']}/verify").status_code == 503
+    response = http.post(f"/cases/{case['id']}/verify")
+    assert response.status_code == 200
+    assert response.json()["checkpoint"]["status"] == "retry_wait"
     assert http.get(f"/cases/{case['id']}").json()["status"] == "verifying"
 
 

@@ -36,6 +36,9 @@ only matching evidence moves the case to `resolved`. To decline a proposal, use
 `dockflow reject CASE_ID --proposal-hash REVIEWED_HASH`. Rejection ends that
 proposal; a new investigation may create a different case later.
 
+Step 4 adds [recovery checkpoints](RECOVERY.md). Retryable failures return a case
+with saved retry state; use `resume` or `recover` to run the next due step.
+
 Use `order-conflict`, `order-missed`, or `order-protected` to demonstrate an
 escalation without approval or source mutation. Demo data is synthetic, and the
 ready case's cutoff is one hour after seeding. Seeding again does not reset it.
@@ -62,6 +65,7 @@ release permission. Tokens in the two mappings must be distinct.
 Execution and verification endpoints take no action parameters: the server loads
 them from the persisted case. The source release contract takes `case_id`,
 `approval_id`, and a backend-derived `idempotency_key` of `release:<case_id>`.
+Worker requests also carry an internal lease token to fence expired workers.
 Calling the source endpoint directly enforces the same tenant, operator,
 approval, target, expiry, version, and business-rule checks.
 
@@ -99,7 +103,7 @@ back all these changes. Uniqueness constraints prevent an approval, case, or
 idempotency key from producing multiple action receipts. A replay returns the
 original receipt and performs no mutation; it does not represent a new action.
 Database lock waits at the execution boundary are bounded to five seconds;
-automatic retry/backoff is a later increment.
+the recovery runner schedules bounded retry/backoff separately.
 
 Verification reads the HTTP source APIs separately and checks released status,
 the receipt's order/hold versions, removal of the exact hold, absence of active
@@ -111,18 +115,19 @@ never change afterward.
 
 ## Persisted state and remaining work
 
-Cases currently use `awaiting_approval`, `verifying`, `resolved`, `escalated`, and
-`rejected`. Approval status distinguishes pending, approved, rejected, expired,
-invalidated, and consumed. An approved case remains `awaiting_approval` until the
-source transaction completes; inspect approval status to know it is executable.
+Cases use `investigating`, `awaiting_approval`, `executing`, `verifying`, `resolved`,
+`escalated`, and `rejected`. Approval status distinguishes pending, approved,
+rejected, expired, invalidated, and consumed. An approved case remains
+`awaiting_approval` until a worker claims execution, then becomes `executing`.
 
 Audit events distinguish investigation, approval, execution request, source
 mutation success, and verification. The execution request commits before HTTP
 dispatch. The workflow does not infer success or failure from an ambiguous HTTP
 error. Inspecting the persisted case can show a source receipt even if the caller
-did not receive the execution response. Automated timeout reconciliation, retry
-policy, fault injection, in-flight investigation checkpoints, and resumable
-execution states remain step 4. Case creation itself is not yet deduplicated.
+did not receive the execution response. Step 4 implements receipt reconciliation,
+persisted retry policy and leases, opt-in fault injection, investigation checkpoints,
+and optional request IDs for case-creation deduplication. See the recovery guide
+for their guarantees and the explicit runner-invocation requirement.
 
 All source and workflow tables currently share one PostgreSQL database. That lets
 the simulator atomically bind approvals and mutations; a real external WMS would
