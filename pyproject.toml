@@ -7,7 +7,16 @@ name = "dockflow"
 version = "0.1.0"
 description = "Evidence-based warehouse shipping exception resolution"
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2.10,<3"]
+dependencies = [
+    "pydantic>=2.10,<3",
+    "fastapi>=0.115,<1",
+    "uvicorn>=0.34,<1",
+    "psycopg[binary]>=3.2,<4",
+    "httpx>=0.28,<1",
+]
+
+[project.scripts]
+dockflow = "dockflow.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10"]
@@ -15,6 +24,10 @@ dev = ["pytest>=8,<10"]
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+dockflow = ["migrations/*.sql"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+markers = ["integration: requires an isolated PostgreSQL test database"]

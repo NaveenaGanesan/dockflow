@@ -47,7 +47,11 @@ These are implementation proposals, not installed dependencies or completed feat
 - A small operator interface after the API workflow works end to end.
 - A provider adapter for model comparisons, with recorded model and prompt versions.
 
-Choose the specific web framework, model provider, workflow library, and UI stack during implementation. Credentials must remain outside version control; document configuration in an example environment file.
+The initial source APIs use FastAPI, psycopg, and PostgreSQL; the typed HTTP adapter
+uses HTTPX. SQL migrations and seeded cases are implemented. See the
+[simulator guide](SIMULATOR.md). Model provider, workflow library, and UI stack
+remain undecided. Credentials remain outside version control; `.env.example`
+documents local configuration.
 
 ### Workflow states
 
@@ -138,10 +142,11 @@ Metrics: verified resolution rate, incorrect or unauthorized action rate, duplic
 - Name: **Dockflow**.
 - GitHub: https://github.com/NaveenaGanesan/dockflow (private at creation).
 - Local directory: `/Users/naveenaganesan/Projects/dockflow`.
-- Step 1 is implemented: typed domain models, deterministic release eligibility,
-  ten synthetic scenarios, and boundary/validation tests. See
+- Steps 1–2 are implemented: typed domain models, deterministic release eligibility,
+  ten synthetic scenarios, PostgreSQL source persistence, and tenant-scoped
+  simulated order/warehouse/carrier HTTP APIs. See
   [release rules](RELEASE_RULES.md) for the executable contract and assumptions.
-  APIs, persistence, approval, execution, recovery, and the agent remain planned.
+  Approval/workflow persistence, execution, recovery, and the agent remain planned.
 - Repository creation, cloning, and local documentation were requested. Publishing these documents, changing visibility, or deploying the application has not been requested.
 
 ## Research references
